@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CodeAlpha - Scraped Quotes</title>
+  <style>
+    body{font-family: Arial, sans-serif; margin:20px; max-width:1000px;}
+    h1{text-align:center;}
+    #controls{margin:10px 0; display:flex; gap:10px; align-items:center;}
+    input[type="text"]{padding:6px; width:300px;}
+    table{width:100%; border-collapse:collapse; margin-top:12px;}
+    th,td{border:1px solid #ddd; padding:8px; text-align:left;}
+    th{background:#f4f4f4;}
+    tr:nth-child(even){background:#fafafa;}
+    .small{font-size:0.9em;color:#666;}
+  </style>
+</head>
+<body>
+  <h1>CodeAlpha — Scraped Quotes</h1>
+
+  <div id="controls">
+    <input id="qsearch" type="text" placeholder="Search quote or author..." />
+    <button id="clear">Clear</button>
+    <a id="downloadLink" href="quotes.csv" download>Download CSV</a>
+    <div style="margin-left:auto;" class="small">Data source: quotes.csv (pre-scraped)</div>
+  </div>
+
+  <div id="status" class="small">Loading data...</div>
+  <table id="tbl" style="display:none;">
+    <thead>
+      <tr><th>#</th><th>Quote</th><th>Author</th></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script>
+async function loadCSV(){
+  try{
+    const resp = await fetch('quotes.csv');
+    if(!resp.ok) throw new Error('quotes.csv not found or fetch blocked. Use Live Server / GitHub Pages.');
+    const text = await resp.text();
+    parseAndShow(text);
+  }catch(err){
+    document.getElementById('status').textContent = 'Error: ' + err.message;
+  }
+}
+
+function parseAndShow(csvText){
+  const lines = csvText.trim().split(/\r?\n/);
+  // assume header exists
+  const header = lines.shift();
+  const rows = lines.map((l,i)=> {
+    // handle quoted commas
+    const cols = splitCSVLine(l);
+    return { idx: i+1, quote: cols[0]||'', author: cols[1]||'' };
+  });
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.idx}</td><td>${escapeHtml(r.quote)}</td><td>${escapeHtml(r.author)}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('tbl').style.display = rows.length? 'table' : 'none';
+  document.getElementById('status').textContent = rows.length? `Loaded ${rows.length} records.` : 'No records found.';
+  setupSearch(rows);
+}
+
+// robust simple CSV splitter for a line (handles quotes)
+function splitCSVLine(line){
+  const res = [];
+  let cur = '', inQuotes = false;
+  for (let i=0;i<line.length;i++){
+    const ch = line[i];
+    if(ch === '"' ) { 
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if(ch === ',' && !inQuotes){
+      res.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  res.push(cur);
+  return res.map(s => s.trim());
+}
+
+function escapeHtml(s){
+  if(!s) return '';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function setupSearch(rows){
+  const input = document.getElementById('qsearch');
+  const tbody = document.getElementById('tbody');
+  const clear = document.getElementById('clear');
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase();
+    tbody.innerHTML = '';
+    const filtered = rows.filter(r => (r.quote + ' ' + r.author).toLowerCase().includes(q));
+    filtered.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.idx}</td><td>${escapeHtml(r.quote)}</td><td>${escapeHtml(r.author)}</td>`;
+      tbody.appendChild(tr);
+    });
+    document.getElementById('status').textContent = `Showing ${filtered.length} of ${rows.length}`;
+  };
+  clear.onclick = () => { input.value=''; input.oninput(); };
+}
+
+loadCSV();
+</script>
+</body>
+</html>
